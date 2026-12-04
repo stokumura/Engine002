@@ -96,6 +96,8 @@ void GBuffer::SetupAttachments() {
     glTextureStorage2D(gPosition, 1, GL_RGBA16F, width, height);
     glTextureParameteri(gPosition, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTextureParameteri(gPosition, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTextureParameteri(gPosition, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTextureParameteri(gPosition, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glNamedFramebufferTexture(FBO, GL_COLOR_ATTACHMENT0, gPosition, 0);
 
     glCreateTextures(GL_TEXTURE_2D, 1, &gNormal);

@@ -21,15 +21,17 @@ uniform mat4 model;
 
 void main() {
     vs_out.TexCoords = aTexCoords;
-    vs_out.FragPos = vec3(model * vec4(aPos, 1.0));
+    vec4 viewPos = view * model * vec4(aPos, 1.0);
+    vs_out.FragPos = viewPos.xyz;
 
-    vec3 T = normalize(vec3(model * vec4(aTangent, 0.0)));
-    vec3 N = normalize(vec3(model * vec4(aNormal, 0.0)));
+    mat3 normalMatrix = mat3(view) * mat3(transpose(inverse(model)));
+    vec3 T = normalize(normalMatrix * aTangent);
+    vec3 N = normalize(normalMatrix * aNormal);
     T = normalize(T - dot(T, N) * N);
     vec3 B = cross(T, N);
     mat3 TBN = mat3(T, B, N);
     vs_out.TBN = TBN;
 
-    gl_Position = projection * view * vec4(vs_out.FragPos, 1.0);
+    gl_Position = projection * viewPos;
 }
 

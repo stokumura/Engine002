@@ -13,12 +13,13 @@ Mesh Plane::ConstructMesh(const VertexAttributeTypeLayout &attributes) const {
     unsigned int vertexCount = 0;
 
     auto AddPlane = [&](const glm::vec3 &origin, glm::quat rot) {
+        rot = glm::normalize(rot);
+
         unsigned int rowSize = ySubdivisions + 1;
 
-        glm::vec3 axisX = rot * glm::vec3(1.0, 0.0, 0.0);
-        glm::vec3 axisZ = rot * glm::vec3(0.0, 0.0, 1.0);
-        glm::vec3 axisY = glm::cross(axisZ, axisX);
-
+        glm::vec3 axisX = rot * glm::vec3(1.0f, 0.0f, 0.0f);
+        glm::vec3 axisY = rot * glm::vec3(0.0f, 1.0f, 0.0f);
+        glm::vec3 axisZ = rot * glm::vec3(0.0f, 0.0f, 1.0f);
 
         for (unsigned int v = 0; v <= xSubdivisions; v++)
         {
@@ -27,10 +28,13 @@ Mesh Plane::ConstructMesh(const VertexAttributeTypeLayout &attributes) const {
             for (unsigned int u = 0; u <= ySubdivisions; u++)
             {
                 float fu = static_cast<float>(u) / static_cast<float>(ySubdivisions);
-                glm::vec3 position = origin + (fu * length) * axisY + (fv * length) * axisX;
+
+                glm::vec3 local((fv - 0.5f) * length, 0.0f, (fu - 0.5f) * length);
+                glm::vec3 position = origin + rot * local;
+
                 glm::vec2 texCoords(fv, fu);
 
-                AddVertex(vertices, attributes, position, texCoords, -axisZ, axisX, -axisY);
+                AddVertex(vertices, attributes, position, texCoords, axisY, axisX, axisZ);
             }
         }
 
