@@ -108,6 +108,8 @@ SET(TEXTURE
     "src/Engine/Texture/Sampler.cpp"
     "src/Engine/Texture/Texture.h"
     "src/Engine/Texture/Texture.cpp"
+    "src/Engine/Texture/EmptyTexture.h"
+    "src/Engine/Texture/EmptyTexture.cpp"
 )
 
 SET(SHADER_VARIANTS

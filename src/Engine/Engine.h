@@ -5,6 +5,7 @@
 #include "Primitive/Primitive.h"
 #include "Texture/Texture.h"
 #include "Texture/Sampler.h"
+#include "Texture/EmptyTexture.h"
 #include "ShaderVariants/ShaderVariants.h"
 #include "Model/Model.h"
 #include "BillboardGrass/BillboardGrass.h"
