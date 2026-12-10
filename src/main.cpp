@@ -289,7 +289,7 @@ int main(void) {
           deferredProgram.SetFloat("light.Linear", linear);
           deferredProgram.SetFloat("light.Quadratic", quadratic);
           deferredProgram.SetVec3("light.Position", glm::vec3(0.0f, 4.0f, 2.0f));
-          deferredProgram.SetVec3("light.Color", glm::vec3(0.2f, 0.2f, 0.7f));
+          deferredProgram.SetVec3("light.Color", glm::vec3(1.0f, 1.0f, 1.0f));
           screen.Draw(deferredProgram);
 
           glfwSwapBuffers(window);

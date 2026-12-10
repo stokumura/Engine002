@@ -1,6 +1,6 @@
 #version 460 core
-#define MAX_STEPS        50
-#define R_MAX            50.0   // en unidades de rs
+#define MAX_STEPS        100
+#define R_MAX            100.0   // en unidades de rs
 #define MAX_SEG_SAMPLES  64
 
 layout (local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
