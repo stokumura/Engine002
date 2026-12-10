@@ -18,6 +18,7 @@
 #include <string>
 
 #include "Engine/Engine.h"
+#include "Engine/Mesh/VertexAttribute.h"
 #include "Utils/Utils.h"
 
 const unsigned int samples {4};
@@ -131,10 +132,10 @@ int main(void) {
       Plane floor(Vertex3DLit, 8, 8, 10.0);
       Quad quad(Vertex2D);
 
+      const Mesh &screen = quad.GetMesh();
       const Mesh &wallAMesh = wallA.GetMesh();
       const Mesh &wallBMesh = wallB.GetMesh();
       const Mesh &floorMesh = floor.GetMesh();
-      const Mesh &screen = quad.GetMesh();
 
       std::filesystem::path texturesPath = GetResourcesPath() / "textures";
       std::filesystem::path woodTexturePath = texturesPath / "wood.png";
@@ -148,38 +149,24 @@ int main(void) {
       std::filesystem::path vertexShaderPath = shadersPath / "objectGBuffer.vert";
       std::filesystem::path fragmentShaderPath = shadersPath / "objectGBuffer.frag";
       std::filesystem::path vertexShaderScreen = shadersPath / "lightVolume.vert";
-      std::filesystem::path fragmentShaderDeferred = shadersPath / "deferredLightingSSAO.frag";
-      std::filesystem::path vertexShaderLightPath = shadersPath / "objectFlatColor.vert";
-      std::filesystem::path fragmentShaderLightPath = shadersPath / "objectFlatColor.frag";
+      std::filesystem::path fragmentShaderDeferred = shadersPath / "deferredLighting.frag";
       std::filesystem::path vertexShaderScreenQuad = shadersPath / "screenQuad.vert";
-      std::filesystem::path fragmentShaderScreen = shadersPath / "tonemapping.frag";
       std::filesystem::path vertexShaderFlatGeometry = shadersPath / "flatGBuffer.vert";
       std::filesystem::path fragmentShaderFlatGeometry = shadersPath / "flatGBuffer.frag";
-      std::filesystem::path fragmentShaderSSAO = shadersPath / "ssao.frag";
-      std::filesystem::path fragmentShaderSSAOBlur = shadersPath / "ssaoBlur.frag";
       std::filesystem::path computeShaderBlackhole = shadersPath / "blackhole.glsl";
 
       ShaderProgram program;
       ShaderProgram deferredProgram;
-      ShaderProgram lightProgram;
-      ShaderProgram screenProgram;
       ShaderProgram flatGProgram;
-      ShaderProgram ssaoProgram;
-      ShaderProgram ssaoBlurProgram;
       ShaderProgram blackholeProgram;
       {
           ShaderVariants vertexGBuffer(vertexShaderPath.string(), ShaderType::VERTEX);
           ShaderVariants fragmentGBuffer(fragmentShaderPath.string(), ShaderType::FRAGMENT);
           ShaderVariants vertexScreen(vertexShaderScreen.string(), ShaderType::VERTEX);
           ShaderVariants fragmentDeferred(fragmentShaderDeferred.string(), ShaderType::FRAGMENT);
-          ShaderVariants vertexLight(vertexShaderLightPath.string(), ShaderType::VERTEX);
-          ShaderVariants fragmentLight(fragmentShaderLightPath.string(), ShaderType::FRAGMENT);
           ShaderVariants vertexScreenQuad(vertexShaderScreenQuad.string(), ShaderType::VERTEX);
-          ShaderVariants fragmentScreen(fragmentShaderScreen.string(), ShaderType::FRAGMENT);
           ShaderVariants vertexFlatGeometry(vertexShaderFlatGeometry.string(), ShaderType::VERTEX);
           ShaderVariants fragmentFlatGeometry(fragmentShaderFlatGeometry.string(), ShaderType::FRAGMENT);
-          ShaderVariants fragmentSSAO(fragmentShaderSSAO.string(), ShaderType::FRAGMENT);
-          ShaderVariants fragmentSSAOBlur(fragmentShaderSSAOBlur.string(), ShaderType::FRAGMENT);
           ShaderVariants computeBlackhole(computeShaderBlackhole.string(), ShaderType::COMPUTE);
 
           program.AttachShader(vertexGBuffer.GetBaseShader());
@@ -190,25 +177,9 @@ int main(void) {
           deferredProgram.AttachShader(fragmentDeferred.GetBaseShader());
           deferredProgram.Compile();
 
-          lightProgram.AttachShader(vertexLight.GetBaseShader());
-          lightProgram.AttachShader(fragmentLight.GetBaseShader());
-          lightProgram.Compile();
-
-          screenProgram.AttachShader(vertexScreenQuad.GetBaseShader());
-          screenProgram.AttachShader(fragmentScreen.GetBaseShader());
-          screenProgram.Compile();
-
           flatGProgram.AttachShader(vertexFlatGeometry.GetBaseShader());
           flatGProgram.AttachShader(fragmentFlatGeometry.GetBaseShader());
           flatGProgram.Compile();
-
-          ssaoProgram.AttachShader(vertexScreenQuad.GetBaseShader());
-          ssaoProgram.AttachShader(fragmentSSAO.GetBaseShader());
-          ssaoProgram.Compile();
-
-          ssaoBlurProgram.AttachShader(vertexScreenQuad.GetBaseShader());
-          ssaoBlurProgram.AttachShader(fragmentSSAOBlur.GetBaseShader());
-          ssaoBlurProgram.Compile();
 
           blackholeProgram.AttachShader(computeBlackhole.GetBaseShader());
           blackholeProgram.Compile();
@@ -217,7 +188,6 @@ int main(void) {
       CameraData cameraData;
       UniformBlock cameraMatrices("CameraData", 2, sizeof(CameraData), &cameraData);
       program.BindUniformBlock(cameraMatrices.GetBindingPoint(), cameraMatrices.GetName());
-      lightProgram.BindUniformBlock(cameraMatrices.GetBindingPoint(), cameraMatrices.GetName());
       flatGProgram.BindUniformBlock(cameraMatrices.GetBindingPoint(), cameraMatrices.GetName());
       blackholeProgram.BindUniformBlock(cameraMatrices.GetBindingPoint(), cameraMatrices.GetName());
 
@@ -241,7 +211,7 @@ int main(void) {
 
       //Uncomment for drawing as wireframe
       //glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-
+      
       while (!glfwWindowShouldClose(window)) {
           float currentTime = static_cast<float>(glfwGetTime());
           deltaTime = currentTime - lastTime;
@@ -265,49 +235,31 @@ int main(void) {
           glDisable(GL_FRAMEBUFFER_SRGB);
           program.Bind();
           glm::mat4 model(1.0f);
-          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.5f, -5.0f));
+          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.5f, -4.5f));
           program.SetMat4("model", model);
           backpack.Draw(program, globalSampler);
 
           flatGProgram.Bind();
-          woodTexture.Bind();
           flatGProgram.SetInt("uDiffuse", 0);
           flatGProgram.SetFloat("uSpecular", 0.85f);
-          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -0.5f, -5.0f));
+          woodTexture.Bind();
+          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -3.0f, -2.5f));
           flatGProgram.SetMat4("model", model);
           floorMesh.Draw(flatGProgram);
-          model = glm::translate(glm::mat4(1.0f), glm::vec3(-5.0f, 4.5f, -5.0f));
+          model = glm::translate(glm::mat4(1.0f), glm::vec3(-5.0f, 2.0f, -2.5f));
           flatGProgram.SetMat4("model", model);
           wallAMesh.Draw(flatGProgram);
-          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 4.5f, -10.0f));
+          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 2.0f, -7.5f));
           flatGProgram.SetMat4("model", model);
           wallBMesh.Draw(flatGProgram);
           woodTexture.Unbind();
 
-          // SSAO PASS
-          ssao.BindFBO();
-          glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-          glClear(GL_COLOR_BUFFER_BIT);
-          glDisable(GL_DEPTH_TEST);
-          ssaoProgram.Bind();
-          ssaoProgram.SetInt("gPosition", 0);
-          glBindSampler(0, 0);
-          gBuffer.BindTexture(0, 0);
-          ssaoProgram.SetInt("gNormal", 1);
-          glBindSampler(1, 0);
-          gBuffer.BindTexture(1, 1);
-          ssaoProgram.SetInt("texNoise", 2);
-          glBindSampler(2, 0);
-          glBindTextureUnit(2, noiseTexture);
-          ssaoProgram.SetVec2("screenSize", currentWidth, currentHeight);
-          for(unsigned int i = 0; i < 64; i++) {
-              ssaoProgram.SetVec3("samples[" + std::to_string(i) + "]", ssaoKernel[i]);
-          }
-          ssaoProgram.SetMat4("projection", cameraData.projection);
-          screen.Draw(ssaoProgram);
-
           //BLACKHOLE PASS
+          glm::mat4 invView = glm::inverse(cameraData.view);
+          glm::mat4 invProjection = glm::inverse(cameraData.projection);
           blackholeProgram.Bind();
+          blackholeProgram.SetMat4("invView", invView);
+          blackholeProgram.SetMat4("invProjection", invProjection);
           blackholeProgram.SetInt("gPosition", 0);
           gBuffer.BindTexture(0, 0);
           blackholeProgram.SetInt("gAlbedo", 1);
@@ -315,15 +267,6 @@ int main(void) {
           glBindImageTexture(0, computeOutput.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
           glDispatchCompute(std::ceil(currentWidth/8), std::ceil(currentHeight/8), 1);
           glMemoryBarrier(GL_ALL_BARRIER_BITS);
-
-          //SSAO BLUR PASS
-          blur.BindFBO();
-          glClear(GL_COLOR_BUFFER_BIT);
-          glDisable(GL_DEPTH_TEST);
-          ssaoBlurProgram.Bind();
-          ssaoBlurProgram.SetInt("ssaoInput", 0);
-          ssao.BindTexture(0);
-          screen.Draw(ssaoBlurProgram);
 
           // LIGHTING PASS
           glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -338,9 +281,6 @@ int main(void) {
           gBuffer.BindTexture(1, 1);
           deferredProgram.SetInt("gAlbedo", 2);
           computeOutput.Bind(2);
-          deferredProgram.SetInt("ssao", 3);
-          glBindSampler(3, 0);
-          blur.BindTexture(3);
           const float linear = 0.09;
           const float quadratic = 0.032f;
           deferredProgram.SetFloat("light.Linear", linear);

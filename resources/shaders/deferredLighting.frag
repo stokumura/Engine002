@@ -1,11 +1,11 @@
 #version 460 core
 layout (location = 0) out vec4 FragColor;
 
-in vec3 ViewPosition;
+in vec2 TexCoords;
 
 uniform sampler2D gPosition;
 uniform sampler2D gNormal;
-uniform sampler2D gAlbedoSpec;
+uniform sampler2D gAlbedo;
 
 struct Light {
     vec3 Position;
@@ -18,25 +18,20 @@ struct Light {
 uniform Light light;
 
 void main() {
-    vec2 TexCoords = gl_FragCoord.xy / vec2(textureSize(gPosition, 0));
-    vec4 FragPos = texture(gPosition, TexCoords);
-    if(FragPos.a == 0.0) discard;
-
+    vec3 FragPos = texture(gPosition, TexCoords).rgb;
     vec3 Normal = texture(gNormal, TexCoords).rgb;
-    vec4 AlbedoSpec = texture(gAlbedoSpec, TexCoords);
-    vec3 Albedo = AlbedoSpec.rgb;
-    float Specular = AlbedoSpec.a;
+    vec3 Diffuse = texture(gAlbedo, TexCoords).rgb;
 
     vec3 lighting = vec3(0.0);
-    vec3 viewDir = normalize(ViewPosition - FragPos.xyz);
-    float lightDistance = length(light.Position - FragPos.xyz);
-    vec3 lightDir = normalize(light.Position - FragPos.xyz);
-    vec3 diffuse = max(dot(Normal, lightDir), 0.0) * Albedo * light.Color;
+    vec3 viewDir = normalize(-FragPos);
+    vec3 lightDir = normalize(light.Position - FragPos);
+    vec3 diffuse = max(dot(Normal, lightDir), 0.0) * Diffuse * light.Color;
 
     vec3 halfwayDir = normalize(lightDir + viewDir);
-    float spec = pow(max(dot(Normal, halfwayDir), 0.0), 16.0);
-    vec3 specular = light.Color * spec * Specular;
+    float spec = pow(max(dot(Normal, halfwayDir), 0.0), 8.0);
+    vec3 specular = light.Color * spec;
 
+    float lightDistance = length(light.Position - FragPos);
     float attenuation = 1.0 / (1.0 + light.Linear * lightDistance + light.Quadratic * lightDistance * lightDistance);
     diffuse *= attenuation;
     specular *= attenuation;
