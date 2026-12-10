@@ -50,6 +50,7 @@ RenderTexture ssao;
 RenderTexture blur;
 GBuffer gBuffer;
 EmptyTexture computeOutput;
+EmptyTexture computePosition;
 
 int main(void) {
   if (!glfwInit()) {
@@ -126,6 +127,7 @@ int main(void) {
       ssao = RenderTexture(currentWidth, currentHeight, true);
       gBuffer = GBuffer(currentWidth, currentHeight);
       computeOutput = EmptyTexture(currentWidth, currentHeight);
+      computePosition = EmptyTexture(currentWidth, currentHeight);
 
       Plane wallA(Vertex3DLit, 8, 8, 10.0, glm::angleAxis(glm::radians(-90.0f), glm::vec3(0.0, 0.0, 1.0)));
       Plane wallB(Vertex3DLit, 8, 8, 10.0, glm::angleAxis(glm::radians(90.0f), glm::vec3(1.0, 0.0, 0.0)));
@@ -265,6 +267,7 @@ int main(void) {
           blackholeProgram.SetInt("gAlbedo", 1);
           gBuffer.BindTexture(1, 2);
           glBindImageTexture(0, computeOutput.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
+          glBindImageTexture(1, computePosition.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
           glDispatchCompute(std::ceil(currentWidth/8), std::ceil(currentHeight/8), 1);
           glMemoryBarrier(GL_ALL_BARRIER_BITS);
 
@@ -276,7 +279,7 @@ int main(void) {
           glEnable(GL_FRAMEBUFFER_SRGB);
           deferredProgram.Bind();
           deferredProgram.SetInt("gPosition", 0);
-          gBuffer.BindTexture(0, 0);
+          computePosition.Bind(0);
           deferredProgram.SetInt("gNormal", 1);
           gBuffer.BindTexture(1, 1);
           deferredProgram.SetInt("gAlbedo", 2);
@@ -336,6 +339,7 @@ void FramebufferSizeCallback(GLFWwindow *window, int width, int height) {
     blur = RenderTexture(currentWidth, currentHeight, true);
     gBuffer = GBuffer(currentWidth, currentHeight);
     computeOutput = EmptyTexture(currentWidth, currentHeight);
+    computePosition = EmptyTexture(currentWidth, currentHeight);
     glViewport(0, 0, width, height);
 }
 
