@@ -178,7 +178,7 @@ void main() {
 
     vec3 prevPos = viewPosition; // en mundo
     for (int i = 0; i < MAX_STEPS; i++) {
-        float dl = clamp(0.05 * state.x, 0.02, 5.0);
+        float dl = clamp(0.05 * state.x, 0.02, 0.5);
         state = rk4(state, L, dl);
 
         if (state.x <= 1.0) { writeHorizon(p); return; }

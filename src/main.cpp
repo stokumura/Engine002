@@ -51,6 +51,7 @@ RenderTexture blur;
 GBuffer gBuffer;
 EmptyTexture computeOutput;
 EmptyTexture computePosition;
+EmptyTexture computeNormal;
 
 int main(void) {
   if (!glfwInit()) {
@@ -128,6 +129,7 @@ int main(void) {
       gBuffer = GBuffer(currentWidth, currentHeight);
       computeOutput = EmptyTexture(currentWidth, currentHeight);
       computePosition = EmptyTexture(currentWidth, currentHeight);
+      computeNormal = EmptyTexture(currentWidth, currentHeight);
 
       Plane wallA(Vertex3DLit, 8, 8, 10.0, glm::angleAxis(glm::radians(-90.0f), glm::vec3(0.0, 0.0, 1.0)));
       Plane wallB(Vertex3DLit, 8, 8, 10.0, glm::angleAxis(glm::radians(90.0f), glm::vec3(1.0, 0.0, 0.0)));
@@ -266,8 +268,11 @@ int main(void) {
           gBuffer.BindTexture(0, 0);
           blackholeProgram.SetInt("gAlbedo", 1);
           gBuffer.BindTexture(1, 2);
+          blackholeProgram.SetInt("gNormal", 2);
+          gBuffer.BindTexture(2, 1);
           glBindImageTexture(0, computeOutput.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
           glBindImageTexture(1, computePosition.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
+          glBindImageTexture(2, computeNormal.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
           glDispatchCompute(std::ceil(currentWidth/8), std::ceil(currentHeight/8), 1);
           glMemoryBarrier(GL_ALL_BARRIER_BITS);
 
@@ -281,7 +286,7 @@ int main(void) {
           deferredProgram.SetInt("gPosition", 0);
           computePosition.Bind(0);
           deferredProgram.SetInt("gNormal", 1);
-          gBuffer.BindTexture(1, 1);
+          computeNormal.Bind(1);
           deferredProgram.SetInt("gAlbedo", 2);
           computeOutput.Bind(2);
           const float linear = 0.09;
@@ -340,6 +345,7 @@ void FramebufferSizeCallback(GLFWwindow *window, int width, int height) {
     gBuffer = GBuffer(currentWidth, currentHeight);
     computeOutput = EmptyTexture(currentWidth, currentHeight);
     computePosition = EmptyTexture(currentWidth, currentHeight);
+    computeNormal = EmptyTexture(currentWidth, currentHeight);
     glViewport(0, 0, width, height);
 }
 
