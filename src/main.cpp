@@ -46,12 +46,7 @@ float lastCursorY{HEIGHT / 2.0f};
 bool firstCursorClick{true};
 bool cursorInGame{false};
 
-RenderTexture ssao;
-RenderTexture blur;
-GBuffer gBuffer;
-EmptyTexture computeOutput;
-EmptyTexture computePosition;
-EmptyTexture computeNormal;
+RenderTexture render;
 
 int main(void) {
   if (!glfwInit()) {
@@ -95,105 +90,48 @@ int main(void) {
   }
 
   {
-      //GENERATE SAMPLE KERNEL
-      std::uniform_real_distribution<float> randomFloats(0.0f, 1.0f);
-      std::default_random_engine generator;
-      std::vector<glm::vec3> ssaoKernel;
-      for(unsigned int i = 0; i < 64; i++) {
-          glm::vec3 sample(randomFloats(generator) * 2.0f - 1.0f, randomFloats(generator) * 2.0f - 1.0f, randomFloats(generator));
-          sample = glm::normalize(sample);
-          sample *= randomFloats(generator);
-          float scale = float(i) / 64.0f;
-          scale = 0.1f + 0.9f * scale * scale;
-          sample *= scale;
-          ssaoKernel.push_back(sample);
-      }
+      render = RenderTexture(currentWidth, currentHeight, true);
 
-      //GENERATE NOISE TEXTURE
-      std::vector<glm::vec3> ssaoNoise;
-      for(unsigned int i = 0; i < 16; i++) {
-          glm::vec3 noise(randomFloats(generator) * 2.0f - 1.0f, randomFloats(generator) * 2.0f - 1.0f, 0.0f);
-          ssaoNoise.push_back(noise);
-      }
-      GLuint noiseTexture;
-      glCreateTextures(GL_TEXTURE_2D, 1, &noiseTexture);
-      glTextureStorage2D(noiseTexture, 1, GL_RGBA32F, 4, 4);
-      glTextureSubImage2D(noiseTexture, 0, 0, 0, 4, 4, GL_RGB, GL_FLOAT, &ssaoNoise[0]);
-      glTextureParameteri(noiseTexture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-      glTextureParameteri(noiseTexture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-      glTextureParameteri(noiseTexture, GL_TEXTURE_WRAP_S, GL_REPEAT);
-      glTextureParameteri(noiseTexture, GL_TEXTURE_WRAP_T, GL_REPEAT);
-
-      blur = RenderTexture(currentWidth, currentHeight, true);
-      ssao = RenderTexture(currentWidth, currentHeight, true);
-      gBuffer = GBuffer(currentWidth, currentHeight);
-      computeOutput = EmptyTexture(currentWidth, currentHeight);
-      computePosition = EmptyTexture(currentWidth, currentHeight);
-      computeNormal = EmptyTexture(currentWidth, currentHeight);
-
-      Plane wallA(Vertex3DLit, 8, 8, 10.0, glm::angleAxis(glm::radians(-90.0f), glm::vec3(0.0, 0.0, 1.0)));
-      Plane wallB(Vertex3DLit, 8, 8, 10.0, glm::angleAxis(glm::radians(90.0f), glm::vec3(1.0, 0.0, 0.0)));
-      Plane floor(Vertex3DLit, 8, 8, 10.0);
       Quad quad(Vertex2D);
+      Sphere sphereModel(Vertex3DLit, 2.0f, 32, 32);
+      Sphere lightModel(Vertex3DLit, 0.125f, 16, 16);
 
       const Mesh &screen = quad.GetMesh();
-      const Mesh &wallAMesh = wallA.GetMesh();
-      const Mesh &wallBMesh = wallB.GetMesh();
-      const Mesh &floorMesh = floor.GetMesh();
+      const Mesh &mesh = sphereModel.GetMesh();
+      const Mesh &lightMesh = lightModel.GetMesh();
 
       std::filesystem::path texturesPath = GetResourcesPath() / "textures";
-      std::filesystem::path woodTexturePath = texturesPath / "wood.png";
-      Texture woodTexture(woodTexturePath.string(), TextureType::DIFFUSE, 0); 
 
       std::filesystem::path modelsPath = GetResourcesPath() / "objects";
-      std::filesystem::path backpackPath = modelsPath / "backpack" / "backpack.obj";
-      Model backpack(Vertex3DLitFull, backpackPath);
 
       std::filesystem::path shadersPath = GetResourcesPath() / "shaders";
-      std::filesystem::path vertexShaderPath = shadersPath / "objectGBuffer.vert";
-      std::filesystem::path fragmentShaderPath = shadersPath / "objectGBuffer.frag";
-      std::filesystem::path vertexShaderScreen = shadersPath / "lightVolume.vert";
-      std::filesystem::path fragmentShaderDeferred = shadersPath / "deferredLighting.frag";
+      std::filesystem::path vertexShaderPath = shadersPath / "pbrFlat.vert";
+      std::filesystem::path fragmentShaderPath = shadersPath / "pbrFlat.frag";
+      std::filesystem::path vertexShaderLight = shadersPath / "objectFlatColor.vert";
+      std::filesystem::path fragmentShaderLight = shadersPath / "objectFlatColor.frag";
       std::filesystem::path vertexShaderScreenQuad = shadersPath / "screenQuad.vert";
-      std::filesystem::path vertexShaderFlatGeometry = shadersPath / "flatGBuffer.vert";
-      std::filesystem::path fragmentShaderFlatGeometry = shadersPath / "flatGBuffer.frag";
-      std::filesystem::path computeShaderBlackhole = shadersPath / "blackhole.glsl";
 
       ShaderProgram program;
-      ShaderProgram deferredProgram;
-      ShaderProgram flatGProgram;
-      ShaderProgram blackholeProgram;
+      ShaderProgram lightProgram;
       {
-          ShaderVariants vertexGBuffer(vertexShaderPath.string(), ShaderType::VERTEX);
-          ShaderVariants fragmentGBuffer(fragmentShaderPath.string(), ShaderType::FRAGMENT);
-          ShaderVariants vertexScreen(vertexShaderScreen.string(), ShaderType::VERTEX);
-          ShaderVariants fragmentDeferred(fragmentShaderDeferred.string(), ShaderType::FRAGMENT);
-          ShaderVariants vertexScreenQuad(vertexShaderScreenQuad.string(), ShaderType::VERTEX);
-          ShaderVariants vertexFlatGeometry(vertexShaderFlatGeometry.string(), ShaderType::VERTEX);
-          ShaderVariants fragmentFlatGeometry(fragmentShaderFlatGeometry.string(), ShaderType::FRAGMENT);
-          ShaderVariants computeBlackhole(computeShaderBlackhole.string(), ShaderType::COMPUTE);
+          ShaderVariants vertex(vertexShaderPath.string(), ShaderType::VERTEX);
+          ShaderVariants fragment(fragmentShaderPath.string(), ShaderType::FRAGMENT);
+          ShaderVariants vertexLight(vertexShaderLight.string(), ShaderType::VERTEX);
+          ShaderVariants fragmentLight(fragmentShaderLight.string(), ShaderType::FRAGMENT);
 
-          program.AttachShader(vertexGBuffer.GetBaseShader());
-          program.AttachShader(fragmentGBuffer.GetBaseShader());
+          program.AttachShader(vertex.GetBaseShader());
+          program.AttachShader(fragment.GetBaseShader());
           program.Compile();
 
-          deferredProgram.AttachShader(vertexScreenQuad.GetBaseShader());
-          deferredProgram.AttachShader(fragmentDeferred.GetBaseShader());
-          deferredProgram.Compile();
-
-          flatGProgram.AttachShader(vertexFlatGeometry.GetBaseShader());
-          flatGProgram.AttachShader(fragmentFlatGeometry.GetBaseShader());
-          flatGProgram.Compile();
-
-          blackholeProgram.AttachShader(computeBlackhole.GetBaseShader());
-          blackholeProgram.Compile();
+          lightProgram.AttachShader(vertexLight.GetBaseShader());
+          lightProgram.AttachShader(fragmentLight.GetBaseShader());
+          lightProgram.Compile();
       }
 
       CameraData cameraData;
       UniformBlock cameraMatrices("CameraData", 2, sizeof(CameraData), &cameraData);
       program.BindUniformBlock(cameraMatrices.GetBindingPoint(), cameraMatrices.GetName());
-      flatGProgram.BindUniformBlock(cameraMatrices.GetBindingPoint(), cameraMatrices.GetName());
-      blackholeProgram.BindUniformBlock(cameraMatrices.GetBindingPoint(), cameraMatrices.GetName());
+      lightProgram.BindUniformBlock(cameraMatrices.GetBindingPoint(), cameraMatrices.GetName());
 
       Sampler globalSampler;
       globalSampler.SetMinFilter(GL_LINEAR_MIPMAP_LINEAR);
@@ -211,11 +149,25 @@ int main(void) {
 
       glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
-      glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-
       //Uncomment for drawing as wireframe
       //glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-      
+
+      glm::vec3 lightColors[4] {
+        glm::vec3(1.0f, 0.0f, 0.0f),
+        glm::vec3(0.0f, 1.0f, 0.0f),
+        glm::vec3(0.0f, 0.0f, 1.0f),
+        glm::vec3(1.0f, 1.0f, 1.0f),
+      };
+
+      program.Bind();
+      program.SetInt("numLights", 4);
+      program.SetVec3("lightColors[0]", lightColors[0]);
+      program.SetVec3("lightColors[1]", lightColors[1]);
+      program.SetVec3("lightColors[2]", lightColors[2]);
+      program.SetVec3("lightColors[3]", lightColors[3]);
+
+      glm::vec3 lightPositions[4];
+
       while (!glfwWindowShouldClose(window)) {
           float currentTime = static_cast<float>(glfwGetTime());
           deltaTime = currentTime - lastTime;
@@ -231,71 +183,44 @@ int main(void) {
           cameraMatrices.UpdateData(&cameraData, sizeof(CameraData));
           cameraMatrices.Bind();
 
-          // GEOMETRY PASS
-          gBuffer.BindFBO();
-          glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+          //PBR
+          glBindFramebuffer(GL_FRAMEBUFFER, 0);
+          glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
           glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
           glEnable(GL_DEPTH_TEST);
-          glDisable(GL_FRAMEBUFFER_SRGB);
-          program.Bind();
-          glm::mat4 model(1.0f);
-          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 1.5f, -4.5f));
-          program.SetMat4("model", model);
-          backpack.Draw(program, globalSampler);
-
-          flatGProgram.Bind();
-          flatGProgram.SetInt("uDiffuse", 0);
-          flatGProgram.SetFloat("uSpecular", 0.85f);
-          woodTexture.Bind();
-          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -3.0f, -2.5f));
-          flatGProgram.SetMat4("model", model);
-          floorMesh.Draw(flatGProgram);
-          model = glm::translate(glm::mat4(1.0f), glm::vec3(-5.0f, 2.0f, -2.5f));
-          flatGProgram.SetMat4("model", model);
-          wallAMesh.Draw(flatGProgram);
-          model = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 2.0f, -7.5f));
-          flatGProgram.SetMat4("model", model);
-          wallBMesh.Draw(flatGProgram);
-          woodTexture.Unbind();
-
-          //BLACKHOLE PASS
-          glm::mat4 invView = glm::inverse(cameraData.view);
-          glm::mat4 invProjection = glm::inverse(cameraData.projection);
-          blackholeProgram.Bind();
-          blackholeProgram.SetMat4("invView", invView);
-          blackholeProgram.SetMat4("invProjection", invProjection);
-          blackholeProgram.SetInt("gPosition", 0);
-          gBuffer.BindTexture(0, 0);
-          blackholeProgram.SetInt("gAlbedo", 1);
-          gBuffer.BindTexture(1, 2);
-          blackholeProgram.SetInt("gNormal", 2);
-          gBuffer.BindTexture(2, 1);
-          glBindImageTexture(0, computeOutput.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
-          glBindImageTexture(1, computePosition.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
-          glBindImageTexture(2, computeNormal.GetID(), 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
-          glDispatchCompute(std::ceil(currentWidth/8), std::ceil(currentHeight/8), 1);
-          glMemoryBarrier(GL_ALL_BARRIER_BITS);
-
-          // LIGHTING PASS
-          glBindFramebuffer(GL_FRAMEBUFFER, 0);
-          glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-          glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-          glDisable(GL_DEPTH_TEST);
           glEnable(GL_FRAMEBUFFER_SRGB);
-          deferredProgram.Bind();
-          deferredProgram.SetInt("gPosition", 0);
-          computePosition.Bind(0);
-          deferredProgram.SetInt("gNormal", 1);
-          computeNormal.Bind(1);
-          deferredProgram.SetInt("gAlbedo", 2);
-          computeOutput.Bind(2);
-          const float linear = 0.09;
-          const float quadratic = 0.032f;
-          deferredProgram.SetFloat("light.Linear", linear);
-          deferredProgram.SetFloat("light.Quadratic", quadratic);
-          deferredProgram.SetVec3("light.Position", glm::vec3(0.0f, 4.0f, 2.0f));
-          deferredProgram.SetVec3("light.Color", glm::vec3(1.0f, 1.0f, 1.0f));
-          screen.Draw(deferredProgram);
+          glm::mat4 model(1.0f);
+          float height = 3.0f;
+          float radius = 2.0f;
+          float angularSpeed = 15.0f;
+          lightProgram.Bind();
+          for(unsigned int i = 0; i < 4; i++) {
+            float offset = 90.0f * i;
+            float angle = glm::radians(currentTime * angularSpeed + offset);
+            float x = std::cos(angle) * radius;
+            float y = height;
+            float z = std::sin(angle) * radius;
+            lightPositions[i] = glm::vec3(x, y, z);
+            model = glm::translate(glm::mat4(1.0f), lightPositions[i]);
+            lightProgram.SetMat4("model", model);
+            lightProgram.SetVec3("uAlbedoFlatColor", glm::vec3(1.0f, 1.0f, 1.0f));
+            lightProgram.SetVec3("uLightColor", lightColors[i]);
+            lightMesh.Draw(lightProgram);
+          }
+
+          program.Bind();
+          model = glm::mat4(1.0f);
+          program.SetMat4("model", model);
+          program.SetMat3("normal", glm::inverse(glm::transpose(glm::mat3(model))));
+          program.SetVec3("lightPositions[0]", lightPositions[0]);
+          program.SetVec3("lightPositions[1]", lightPositions[1]);
+          program.SetVec3("lightPositions[2]", lightPositions[2]);
+          program.SetVec3("lightPositions[3]", lightPositions[3]);
+          program.SetVec3("mat.albedo", glm::vec3(1.0f, 0.0f, 0.0f));
+          program.SetFloat("mat.metallic", 0.75f);
+          program.SetFloat("mat.roughness", 0.25f);
+          program.SetFloat("mat.ao", 0.75f);
+          mesh.Draw(program);
 
           glfwSwapBuffers(window);
           glfwPollEvents();
@@ -340,12 +265,7 @@ void ProcessInput(GLFWwindow* window) {
 void FramebufferSizeCallback(GLFWwindow *window, int width, int height) {
     currentWidth = width;
     currentHeight = height;
-    ssao = RenderTexture(currentWidth, currentHeight, true);
-    blur = RenderTexture(currentWidth, currentHeight, true);
-    gBuffer = GBuffer(currentWidth, currentHeight);
-    computeOutput = EmptyTexture(currentWidth, currentHeight);
-    computePosition = EmptyTexture(currentWidth, currentHeight);
-    computeNormal = EmptyTexture(currentWidth, currentHeight);
+    render = RenderTexture(currentWidth, currentHeight, true);
     glViewport(0, 0, width, height);
 }
 
