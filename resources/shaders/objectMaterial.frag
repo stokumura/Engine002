@@ -1,4 +1,4 @@
-#version 460
+#version 460 core
 #ifndef MAX_DIRECTIONAL_LIGHTS_CAPACITY
     #define MAX_DIRECTIONAL_LIGHTS_CAPACITY 4
 #endif

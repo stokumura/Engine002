@@ -93,11 +93,11 @@ int main(void) {
       render = RenderTexture(currentWidth, currentHeight, true);
 
       Quad quad(Vertex2D);
-      Sphere sphereModel(Vertex3DLit, 2.0f, 32, 32);
+      Cube objectModel(Vertex3DLit, 4.0f, 8, 8, 8);
       Sphere lightModel(Vertex3DLit, 0.125f, 16, 16);
 
       const Mesh &screen = quad.GetMesh();
-      const Mesh &mesh = sphereModel.GetMesh();
+      const Mesh &mesh = objectModel.GetMesh();
       const Mesh &lightMesh = lightModel.GetMesh();
 
       std::filesystem::path texturesPath = GetResourcesPath() / "textures";
@@ -105,8 +105,8 @@ int main(void) {
       std::filesystem::path modelsPath = GetResourcesPath() / "objects";
 
       std::filesystem::path shadersPath = GetResourcesPath() / "shaders";
-      std::filesystem::path vertexShaderPath = shadersPath / "pbrFlat.vert";
-      std::filesystem::path fragmentShaderPath = shadersPath / "pbrFlat.frag";
+      std::filesystem::path vertexShaderPath = shadersPath / "objectMaterial.vert";
+      std::filesystem::path fragmentShaderPath = shadersPath / "objectTransmissionFlat.frag";
       std::filesystem::path vertexShaderLight = shadersPath / "objectFlatColor.vert";
       std::filesystem::path fragmentShaderLight = shadersPath / "objectFlatColor.frag";
       std::filesystem::path vertexShaderScreenQuad = shadersPath / "screenQuad.vert";
@@ -119,7 +119,7 @@ int main(void) {
           ShaderVariants vertexLight(vertexShaderLight.string(), ShaderType::VERTEX);
           ShaderVariants fragmentLight(fragmentShaderLight.string(), ShaderType::FRAGMENT);
 
-          program.AttachShader(vertex.GetBaseShader());
+          program.AttachShader(vertex.GetShader({ "USE_NORMAL_MATRIX" }));
           program.AttachShader(fragment.GetBaseShader());
           program.Compile();
 
@@ -152,21 +152,22 @@ int main(void) {
       //Uncomment for drawing as wireframe
       //glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 
-      glm::vec3 lightColors[4] {
-        glm::vec3(1.0f, 0.0f, 0.0f),
-        glm::vec3(0.0f, 1.0f, 0.0f),
-        glm::vec3(0.0f, 0.0f, 1.0f),
-        glm::vec3(1.0f, 1.0f, 1.0f),
-      };
+      glm::vec3 lightColor = glm::vec3(1.0f, 0.8f, 0.2f);
+
+      lightProgram.Bind();
+      lightProgram.SetVec3("uLightColor", lightColor);
+      lightProgram.SetVec3("uAlbedoFlatColor", glm::vec3(1.0f, 1.0f, 1.0f));
 
       program.Bind();
-      program.SetInt("numLights", 4);
-      program.SetVec3("lightColors[0]", lightColors[0]);
-      program.SetVec3("lightColors[1]", lightColors[1]);
-      program.SetVec3("lightColors[2]", lightColors[2]);
-      program.SetVec3("lightColors[3]", lightColors[3]);
+      program.SetVec3("light.color", lightColor);
+      program.SetFloat("light.scale", 16.0f);
+      program.SetVec3("mat.albedo", glm::vec3(0.25f, 0.5f, 1.0f));
+      program.SetFloat("mat.distorsion", 0.4f);
+      program.SetFloat("mat.power", 6.0f);
+      program.SetVec3("mat.thickness", glm::vec3(1.0f, 0.75f, 0.5f));
+      program.SetVec3("mat.ambient", glm::vec3(0.1f, 0.1f, 0.1f));
 
-      glm::vec3 lightPositions[4];
+      glm::vec3 lightPosition;
 
       while (!glfwWindowShouldClose(window)) {
           float currentTime = static_cast<float>(glfwGetTime());
@@ -185,41 +186,29 @@ int main(void) {
 
           //PBR
           glBindFramebuffer(GL_FRAMEBUFFER, 0);
-          glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+          glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
           glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
           glEnable(GL_DEPTH_TEST);
           glEnable(GL_FRAMEBUFFER_SRGB);
           glm::mat4 model(1.0f);
-          float height = 3.0f;
-          float radius = 2.0f;
-          float angularSpeed = 15.0f;
+          float height = 1.0f;
+          float radius = 5.0f;
+          float angularSpeed = 10.0f;
           lightProgram.Bind();
-          for(unsigned int i = 0; i < 4; i++) {
-            float offset = 90.0f * i;
-            float angle = glm::radians(currentTime * angularSpeed + offset);
-            float x = std::cos(angle) * radius;
-            float y = height;
-            float z = std::sin(angle) * radius;
-            lightPositions[i] = glm::vec3(x, y, z);
-            model = glm::translate(glm::mat4(1.0f), lightPositions[i]);
-            lightProgram.SetMat4("model", model);
-            lightProgram.SetVec3("uAlbedoFlatColor", glm::vec3(1.0f, 1.0f, 1.0f));
-            lightProgram.SetVec3("uLightColor", lightColors[i]);
-            lightMesh.Draw(lightProgram);
-          }
+          float angle = glm::radians(currentTime * angularSpeed);
+          float x = std::cos(angle) * radius;
+          float y = height;
+          float z = std::sin(angle) * radius;
+          lightPosition = glm::vec3(x, y, z);
+          model = glm::translate(glm::mat4(1.0f), lightPosition);
+          lightProgram.SetMat4("model", model);
+          lightMesh.Draw(lightProgram);
 
           program.Bind();
           model = glm::mat4(1.0f);
           program.SetMat4("model", model);
           program.SetMat3("normal", glm::inverse(glm::transpose(glm::mat3(model))));
-          program.SetVec3("lightPositions[0]", lightPositions[0]);
-          program.SetVec3("lightPositions[1]", lightPositions[1]);
-          program.SetVec3("lightPositions[2]", lightPositions[2]);
-          program.SetVec3("lightPositions[3]", lightPositions[3]);
-          program.SetVec3("mat.albedo", glm::vec3(1.0f, 0.0f, 0.0f));
-          program.SetFloat("mat.metallic", 0.75f);
-          program.SetFloat("mat.roughness", 0.25f);
-          program.SetFloat("mat.ao", 0.75f);
+          program.SetVec3("light.position", lightPosition);
           mesh.Draw(program);
 
           glfwSwapBuffers(window);
